@@ -13,7 +13,7 @@ export default function NotFoundScreen() {
   return (
     <View style={styles.content}>
       <Text accessibilityRole="header" style={styles.message}>Page not found</Text>
-      <Link href="/" replace style={styles.link}>Back to search</Link>
+      <Link href="/" dismissTo style={styles.link}>Back to search</Link>
     </View>
   );
 }

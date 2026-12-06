@@ -99,7 +99,7 @@ export default function WeatherScreen() {
             </Link>
           </View>
         ) : null}
-        <Link href="/" replace style={styles.link}>Back to search</Link>
+        <Link href="/" dismissTo style={styles.link}>Back to search</Link>
       </ScrollView>
     </>
   );
