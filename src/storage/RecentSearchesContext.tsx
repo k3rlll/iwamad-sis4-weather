@@ -1,62 +1,53 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { addRecent, removeRecent } from '../lib/recentSearches';
+import { loadRecent, saveRecent } from './recentStore';
 
-const STORAGE_KEY = 'recent-searches';
-const MAX_ITEMS = 5;
-
-type RecentSearchesValue = {
+type RecentSearches = {
   recent: string[];
   add: (city: string) => void;
-  clear: () => void;
+  remove: (city: string) => void;
 };
 
-const RecentSearchesContext = createContext<RecentSearchesValue | null>(null);
-
-function save(items: string[]) {
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch(() => {});
-}
+const RecentSearchesContext = createContext<RecentSearches | null>(null);
 
 export function RecentSearchesProvider({ children }: { children: ReactNode }) {
-  const [recent, setRecent] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[] | null>(null);
+  const latest = useRef<string[]>([]);
+  const pendingWrite = useRef(Promise.resolve());
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((stored) => {
-        if (!stored) return;
-        const parsed: unknown = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          const items = parsed.filter((item): item is string => typeof item === 'string');
-          setRecent((current) => {
-            const merged = [...current, ...items.filter((item) => !current.includes(item))];
-            return merged.slice(0, MAX_ITEMS);
-          });
-        }
+    loadRecent()
+      .then((list) => {
+        latest.current = list;
+        setRecent(list);
       })
+      .catch(() => setRecent([]));
+  }, []);
+
+  const update = useCallback((list: string[]) => {
+    latest.current = list;
+    setRecent(list);
+    pendingWrite.current = pendingWrite.current
+      .then(() => saveRecent(list))
       .catch(() => {});
   }, []);
 
-  const add = useCallback((city: string) => {
-    const name = city.trim();
-    if (!name) return;
-    setRecent((current) => {
-      const next = [name, ...current.filter((item) => item.toLowerCase() !== name.toLowerCase())].slice(0, MAX_ITEMS);
-      save(next);
-      return next;
-    });
-  }, []);
+  const add = useCallback((city: string) => update(addRecent(latest.current, city)), [update]);
+  const remove = useCallback((city: string) => update(removeRecent(latest.current, city)), [update]);
 
-  const clear = useCallback(() => {
-    setRecent([]);
-    save([]);
-  }, []);
+  if (recent === null) return null;
 
-  const value = useMemo(() => ({ recent, add, clear }), [recent, add, clear]);
-
-  return <RecentSearchesContext.Provider value={value}>{children}</RecentSearchesContext.Provider>;
+  return (
+    <RecentSearchesContext.Provider value={{ recent, add, remove }}>
+      {children}
+    </RecentSearchesContext.Provider>
+  );
 }
 
-export function useRecentSearches(): RecentSearchesValue {
-  const value = useContext(RecentSearchesContext);
-  if (!value) throw new Error('useRecentSearches must be used inside RecentSearchesProvider');
-  return value;
+export function useRecentSearches() {
+  const context = useContext(RecentSearchesContext);
+  if (!context) {
+    throw new Error('useRecentSearches must be used inside RecentSearchesProvider');
+  }
+  return context;
 }
